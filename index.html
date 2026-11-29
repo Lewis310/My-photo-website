@@ -84,8 +84,8 @@ body{background:var(--page,var(--bg));color:var(--fg);font:300 15px/1.6 Inter,sy
 .ent.in .cap>*{opacity:1;translate:0 0}
 .ent.in .dot::before{transform:none}
 
-.yr{display:flex;justify-content:center;padding:6vh 0 1vh}
-.yr span{position:relative;background:var(--page,var(--bg));padding:.12em 0;font-size:clamp(44px,5.5vw,72px);line-height:1;opacity:0;scale:.5;transition:opacity .6s,scale .9s cubic-bezier(.3,1.6,.5,1)}
+.yr{display:flex;justify-content:flex-start;padding:6vh 0 1vh calc(50% + 22px)}
+.yr span{position:relative;transform-origin:left center;padding:.12em 0;font-size:clamp(44px,5.5vw,72px);line-height:1;opacity:0;scale:.5;transition:opacity .6s,scale .9s cubic-bezier(.3,1.6,.5,1)}
 .yr.in span{opacity:1;scale:1}
 
 .empty{text-align:center;color:var(--mute);padding:8vh 4vw}
@@ -133,6 +133,25 @@ body{background:var(--page,var(--bg));color:var(--fg);font:300 15px/1.6 Inter,sy
 .jm button{font-size:11px;padding:2px 8px}
 .jump::before{display:none}
 
+/* view switcher: text only, top right */
+.view{position:fixed;top:calc(16px + env(safe-area-inset-top,0px));right:clamp(14px,2.2vw,32px);z-index:35;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(78vw,560px);font-size:12px;letter-spacing:.04em;text-shadow:0 0 10px rgba(8,8,7,.9),0 0 3px rgba(8,8,7,.9)}
+.view[hidden],.chips[hidden]{display:none}
+.seg{display:flex;align-items:center;gap:10px}
+.seg i{font-style:normal;color:var(--mute);opacity:.5}
+.chips{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 16px}
+.view button{background:none;border:0;border-bottom:1px solid transparent;color:var(--mute);font:inherit;cursor:pointer;padding:2px 0;transition:color .3s,border-color .3s}
+.view button:hover{color:var(--fg)}
+.seg button[aria-pressed="true"]{color:var(--fg)}
+.chips button[aria-pressed="true"]{color:var(--fg);border-bottom-color:var(--ac)}
+#list{transition:opacity .22s}
+#list.swap{opacity:0}
+.cat,.scope{display:block;width:min(100%,220px);margin-top:8px;background:none;border:0;border-bottom:1px dashed #4a4740;color:var(--fg);font:inherit;font-size:13px;padding:4px 0;outline:0}
+.cat:focus,.scope:focus{border-color:var(--ac)}
+.scope option{background:#151412;color:var(--fg)}
+.ent.r .cat,.ent.r .scope{margin-left:auto;text-align:right}
+.ent.wide .cat,.ent.wide .scope{margin-left:auto;margin-right:auto;text-align:center}
+.ent.xt .note{border-style:dashed}
+
 /* small screens: spine on the left, photo then caption */
 @media(max-width:720px){
   :root{--gap:30px}
@@ -171,6 +190,7 @@ body{background:var(--page,var(--bg));color:var(--fg);font:300 15px/1.6 Inter,sy
   .lb{padding:2vh 0}
   .lb .stage img{max-width:100vw;max-height:72vh}
   .lb .cp{padding:0 5vw}
+  .cat,.scope,.ent.r .cat,.ent.r .scope,.ent.wide .cat,.ent.wide .scope{margin-left:0;margin-right:auto;text-align:left}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -228,6 +248,15 @@ body.editing .note [contenteditable]:empty::before,body.editing .cap [contentedi
   <div class="cue" aria-hidden="true"></div>
 </header>
 
+<nav class="view" id="view" aria-label="Arrange photos" hidden>
+  <div class="seg" role="group" aria-label="How to arrange the photos">
+    <button type="button" data-v="time" aria-pressed="true">Chronological</button>
+    <i aria-hidden="true">/</i>
+    <button type="button" data-v="type" aria-pressed="false">By type</button>
+  </div>
+  <div class="chips" id="chips" role="group" aria-label="Photo type" hidden></div>
+</nav>
+
 <main class="tl" aria-label="Photo timeline">
   <div class="rail" id="rail">
     <i class="fill" id="fill"></i>
@@ -259,18 +288,18 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
   'use strict';
   var $ = function (i) { return document.getElementById(i); };
   var list = $('list'), rail = $('rail'), fill = $('fill'), lb = $('lb');
-  var D = { items: [] }, edit = false, dirty = false, order = [], cur = 0;
+  var D = { items: [] }, edit = false, dirty = false, order = [], cur = 0, view = 'time', typeSel = '', TY = [];
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* Shown only if the database can't be reached or is empty. */
   var FALLBACK = { items: [
-    { t: 'Dawn Ridge', g: ['#1f3a4d', '#e0a96d'], r: '4/5', loc: 'Blue Mountains, NSW', date: 'June 2026', cam: 'Sony A7 IV · 24–70mm', set: 'f/8 · 1/250s · ISO 100', story: 'Placeholder: write the story behind this photo here.' },
+    { t: 'Dawn Ridge', c: 'Landscape', g: ['#1f3a4d', '#e0a96d'], r: '4/5', loc: 'Blue Mountains, NSW', date: 'June 2026', cam: 'Sony A7 IV · 24–70mm', set: 'f/8 · 1/250s · ISO 100', story: 'Placeholder: write the story behind this photo here.' },
     { k: 'text', t: 'A note on the timeline', story: 'Text entries sit in place of a photo. Add them from the Admin bar.', date: 'June 2026' },
-    { t: 'Crossing', g: ['#2a2a2e', '#b9573a'], r: '3/2', date: 'May 2026' },
-    { t: 'Still Gaze', g: ['#4a3b34', '#d9bfa6'], r: '4/5', date: 'April 2026' },
-    { t: 'Glass Tower', g: ['#14263a', '#8fb4cf'], r: '3/4', date: 'March 2026' },
-    { t: 'Salt Flats', g: ['#c9b79c', '#f1e8d6'], r: '3/2', date: 'January 2026' },
-    { t: 'Neon Rain', g: ['#1b1030', '#e2488f'], r: '4/5', date: 'December 2025' }] };
+    { t: 'Crossing', c: 'Street', g: ['#2a2a2e', '#b9573a'], r: '3/2', date: 'May 2026' },
+    { t: 'Still Gaze', c: 'Portrait', g: ['#4a3b34', '#d9bfa6'], r: '4/5', date: 'April 2026' },
+    { t: 'Glass Tower', c: 'Architecture', g: ['#14263a', '#8fb4cf'], r: '3/4', date: 'March 2026' },
+    { t: 'Salt Flats', c: 'Landscape', g: ['#c9b79c', '#f1e8d6'], r: '3/2', date: 'January 2026' },
+    { t: 'Neon Rain', c: 'Street', g: ['#1b1030', '#e2488f'], r: '4/5', date: 'December 2025' }] };
 
   /* ---------- helpers ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -301,6 +330,41 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
       .sort(function (a, b) { return (a.w - b.w) || (a.i - b.i); });
   }
 
+  /* ---------- types (portrait, street, ...): each photo has an optional "c" ---------- */
+  var NONE = '~';
+  function tkey(it) { var s = String(it.c || '').trim().toLowerCase(); return s || NONE; }
+  function types() {
+    var map = Object.create(null), out = [], none = 0;
+    D.items.forEach(function (it) {
+      if (it.k === 'text') return;
+      var k = tkey(it);
+      if (k === NONE) { none++; return; }
+      if (!map[k]) { map[k] = { k: k, label: String(it.c).trim().replace(/^./, function (c) { return c.toUpperCase(); }), n: 0 }; out.push(map[k]); }
+      map[k].n++;
+    });
+    out.sort(function (a, b) { return a.label.localeCompare(b.label); });
+    if (none) out.push({ k: NONE, label: 'Other', n: none });
+    return out;
+  }
+  function typeName(k) { for (var i = 0; i < TY.length; i++) if (TY[i].k === k) return TY[i].label; return k === NONE ? 'Other' : k; }
+  /* Chronological = oldest first. By type = grouped by type (A to Z, "Other" last), oldest first inside each group.
+     Text notes have v: "time" (default, chronological only), "type" (by type only) or "both". In by type, a note with a type c opens that
+     type's group; a note with no type sits at the top of the page. While editing, every note is shown. */
+  function gkey(it) { return (it.k === 'text' && tkey(it) === NONE) ? '^' : tkey(it); }
+  function rowsFor() {
+    var rows = sorted();
+    if (view !== 'type') return edit ? rows : rows.filter(function (r) { return r.it.k !== 'text' || r.it.v !== 'type'; });
+    var pos = Object.create(null);
+    TY.forEach(function (t, i) { pos[t.k] = i; });
+    pos['^'] = -1;
+    function grp(r) { return pos[gkey(r.it)]; }
+    return rows.filter(function (r) {
+      var it = r.it, g = gkey(it);
+      if (it.k === 'text') return (it.v === 'type' || it.v === 'both') && pos[g] !== undefined && (!typeSel || g === typeSel);
+      return !typeSel || g === typeSel;
+    }).sort(function (a, b) { return (grp(a) - grp(b)) || ((a.it.k === 'text' ? 0 : 1) - (b.it.k === 'text' ? 0 : 1)) || (a.w - b.w) || (a.i - b.i); });
+  }
+
   /* ---------- timeline ---------- */
   var io = null;
   function field(cls, f, it, i, ph) {
@@ -309,18 +373,22 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
   }
   function sameLoc(s) { return String(s || '').trim().toLowerCase(); }
   function draw() {
-    var rows = sorted(), html = '', lastYear = null, sideN = 0, closeAt = -1, runEnd = {};
+    TY = types();
+    if (!TY.some(function (t) { return t.k !== NONE; })) { view = 'time'; typeSel = ''; }
+    if (typeSel && !TY.some(function (t) { return t.k === typeSel; })) typeSel = '';
+    var rows = rowsFor(), html = '', lastYear = null, lastType = null, sideN = 0, closeAt = -1, runEnd = {};
     order = rows;
     /* runs of two or more photos in a row that share a location become a trip */
     for (var a = 0; a < rows.length;) {
       var lc = rows[a].it.k === 'text' ? '' : sameLoc(rows[a].it.loc), b = a;
-      if (lc) while (b + 1 < rows.length && rows[b + 1].it.k !== 'text' && sameLoc(rows[b + 1].it.loc) === lc) b++;
+      if (lc) while (b + 1 < rows.length && rows[b + 1].it.k !== 'text' && sameLoc(rows[b + 1].it.loc) === lc && (view !== 'type' || tkey(rows[b + 1].it) === tkey(rows[a].it))) b++;
       if (b > a) runEnd[a] = b;
       a = b + 1;
     }
     rows.forEach(function (r, k) {
       var it = r.it, yr = isFinite(r.w) ? new Date(r.w).getFullYear() : null;
-      if (yr !== null && yr !== lastYear) { html += '<li class="yr" aria-hidden="true"><span class="serif">' + yr + '</span></li>'; lastYear = yr; }
+      if (view === 'type') { var tk = gkey(it); if (tk !== lastType) { if (tk !== '^') html += '<li class="yr"><span class="serif">' + esc(typeName(tk)) + '</span></li>'; lastType = tk; } }
+      else if (yr !== null && yr !== lastYear) { html += '<li class="yr" aria-hidden="true"><span class="serif">' + yr + '</span></li>'; lastYear = yr; }
       if (runEnd[k] !== undefined) {
         var l = rows[runEnd[k]].it, dt = (it.date && l.date && it.date !== l.date) ? it.date + ' to ' + l.date : (it.date || '');
         html += '<li class="trip"><div class="tlabel"><span class="serif">' + esc(it.loc) + '</span>' + (dt ? '<small>' + esc(dt) + '</small>' : '') + '</div><ol class="tlist">';
@@ -329,11 +397,19 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
       var wide = !!it.wide, side = wide ? 'wide' : (sideN++ % 2 ? 'r' : 'l');
       var dc = /^rgb\(\s*\d+\s*,\s*\s*\d+\s*,\s*\d+\s*\)$/.test(it.dc || '') ? it.dc : '';
       var rm = edit ? '<button class="b rm" type="button" data-i="' + r.i + '">Remove</button><button class="b wd" type="button" data-i="' + r.i + '">' + (wide ? 'Normal size' : 'Make wide') + '</button>' : '';
-      var open = '<li class="ent ' + side + '" data-k="' + k + '" data-dc="' + esc(dc) + '" style="--dc:' + esc(dc || 'transparent') + '"><i class="glow" aria-hidden="true"></i>';
+      var tin = (edit && it.k !== 'text') ? '<input class="cat" list="cats" data-i="' + r.i + '" value="' + esc(it.c || '') + '" placeholder="Type (e.g. Portrait)" aria-label="Photo type" maxlength="30">' : '';
+      var xt = (edit && it.k === 'text' && it.v === 'type') ? ' xt' : '', nctl = '';
+      if (edit && it.k === 'text') {
+        var sc = (it.v === 'type' || it.v === 'both') ? it.v : 'time';
+        nctl = '<select class="scope" data-i="' + r.i + '" aria-label="Where this note shows">'
+          + [['time', 'Chronological only'], ['type', 'By type only'], ['both', 'Both views']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sc ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'
+          + (sc !== 'time' ? '<input class="cat" list="cats" data-i="' + r.i + '" value="' + esc(it.c || '') + '" placeholder="Type (empty = top of page)" aria-label="Type this note belongs to" maxlength="30">' : '');
+      }
+      var open = '<li class="ent ' + side + xt + '" data-k="' + k + '" data-dc="' + esc(dc) + '" style="--dc:' + esc(dc || 'transparent') + '"><i class="glow" aria-hidden="true"></i>';
       if (it.k === 'text') {
         html += open + '<div class="note">'
           + field('nt serif', 't', it, r.i, 'Heading') + field('nb', 'story', it, r.i, 'Write something…')
-          + '</div><span class="dot" aria-hidden="true"></span><div class="cap">' + field('d serif', 'date', it, r.i, 'Month Year') + rm + '</div></li>';
+          + '</div><span class="dot" aria-hidden="true"></span><div class="cap">' + field('d serif', 'date', it, r.i, 'Month Year') + nctl + rm + '</div></li>';
       } else {
         html += open
           + '<figure class="pic" tabindex="0" role="button" aria-label="' + esc('View ' + (it.t || 'photo')) + '" style="--r:' + ratio(it).toFixed(4) + '"' + (it.r ? '' : ' data-nr="1"') + '>'
@@ -342,7 +418,7 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
             : '<div class="ph" style="background:' + esc(bg(it)) + '"></div>')
           + '</figure><span class="dot" aria-hidden="true"></span><div class="cap">'
           + field('d serif', 'date', it, r.i, 'Month Year') + field('t', 't', it, r.i, 'Title') + field('m', 'loc', it, r.i, 'Location')
-          + field('m', 'cam', it, r.i, 'Camera') + field('m', 'set', it, r.i, 'Settings') + field('s', 'story', it, r.i, 'The story behind this photo')
+          + field('m', 'cam', it, r.i, 'Camera') + field('m', 'set', it, r.i, 'Settings') + tin + field('s', 'story', it, r.i, 'The story behind this photo')
           + rm + '</div></li>';
       }
       if (k === closeAt) { html += '</ol></li>'; closeAt = -1; }
@@ -361,6 +437,7 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
       [].forEach.call(ents, function (e) { io.observe(e); });
     }
     buildJump();
+    renderControls();
     measure();
   }
   /* photos saved without a ratio take it from the image once loaded */
@@ -402,14 +479,17 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
     jumpEl.classList.toggle('show', sy > vh * .5);
     if (!act && dots.length) act = dots[0];
     var key = '', cur = act && order[act.k];
-    if (cur && isFinite(cur.w)) { var cd = new Date(cur.w); key = cd.getFullYear() + '-' + cd.getMonth(); jumpEl.dataset.cur = MON[cd.getMonth()].slice(0, 3) + ' ' + cd.getFullYear(); }
+    if (view === 'type') { if (cur) { var ck = gkey(cur.it); if (ck !== '^') { key = 't:' + ck; jumpEl.dataset.cur = typeName(ck); } } }
+    else if (cur && isFinite(cur.w)) { var cd = new Date(cur.w); key = cd.getFullYear() + '-' + cd.getMonth(); jumpEl.dataset.cur = MON[cd.getMonth()].slice(0, 3) + ' ' + cd.getFullYear(); }
     if (key !== jumpKey) {
       jumpKey = key;
       [].forEach.call(jumpEl.querySelectorAll('.on'), function (x) { x.classList.remove('on'); });
-      if (key) { var yb = jumpEl.querySelector('.jy[data-y="' + key.split('-')[0] + '"]'), mb = jumpEl.querySelector('button[data-m="' + key + '"]'); if (yb) yb.classList.add('on'); if (mb) mb.classList.add('on'); }
+      if (key && view === 'type') { [].forEach.call(jumpEl.querySelectorAll('.jy'), function (x) { if (x.dataset.y === key) x.classList.add('on'); }); }
+      else if (key) { var yb = jumpEl.querySelector('.jy[data-y="' + key.split('-')[0] + '"]'), mb = jumpEl.querySelector('button[data-m="' + key + '"]'); if (yb) yb.classList.add('on'); if (mb) mb.classList.add('on'); }
     }
   }
   function buildJump() {
+    if (view === 'type') { jumpEl.innerHTML = ''; jumpEl.hidden = true; jumpKey = ''; return; }  /* the type list at the top right does this job */
     var ys = [], map = {};
     order.forEach(function (r, k) {
       if (!isFinite(r.w)) return;
@@ -434,6 +514,55 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
   window.addEventListener('scroll', function () { if (!raf) raf = requestAnimationFrame(tick); }, { passive: true });
   var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(measure, 120); });
   window.addEventListener('load', measure);
+
+  /* ---------- view switcher: chronological / by type ---------- */
+  var viewEl = $('view'), chipsEl = $('chips'), dl = document.createElement('datalist');
+  dl.id = 'cats'; document.body.appendChild(dl);
+  var DEFAULT_TYPES = ['Portrait', 'Street', 'Landscape', 'Architecture', 'Travel', 'Nature'];
+  function renderControls() {
+    var has = TY.some(function (t) { return t.k !== NONE; });
+    viewEl.hidden = edit || !has;
+    [].forEach.call(viewEl.querySelectorAll('[data-v]'), function (b) { b.setAttribute('aria-pressed', b.dataset.v === view ? 'true' : 'false'); });
+    chipsEl.hidden = view !== 'type';
+    chipsEl.innerHTML = '<button type="button" data-t="" aria-pressed="' + (typeSel === '') + '">All</button>'
+      + TY.map(function (t) { return '<button type="button" data-t="' + esc(t.k) + '" aria-pressed="' + (typeSel === t.k) + '">' + esc(t.label) + '</button>'; }).join('');
+    var seen = Object.create(null), opts = [];
+    TY.forEach(function (t) { if (t.k !== NONE) { seen[t.k] = 1; opts.push(t.label); } });
+    DEFAULT_TYPES.forEach(function (n) { if (!seen[n.toLowerCase()]) opts.push(n); });
+    dl.innerHTML = opts.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
+  }
+  function toTop() {
+    var y = document.querySelector('.tl').getBoundingClientRect().top + window.scrollY;
+    if (window.scrollY > y) window.scrollTo({ top: y, behavior: 'auto' });
+  }
+  function setView(v, t) {
+    view = v; typeSel = t || '';
+    var go = function () { draw(); toTop(); list.classList.remove('swap'); };
+    if (reduce) { go(); return; }
+    list.classList.add('swap'); setTimeout(go, 220);
+  }
+  viewEl.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.v) { if (b.dataset.v !== view) setView(b.dataset.v, ''); }
+    else if (b.dataset.t !== undefined && b.dataset.t !== typeSel) setView('type', b.dataset.t);
+  });
+  /* owner: choose which view a text note shows in */
+  list.addEventListener('change', function (e) {
+    var el = e.target; if (!el.classList || !el.classList.contains('scope')) return;
+    var it = D.items[+el.dataset.i]; if (!it) return;
+    if (el.value === 'time') delete it.v; else it.v = el.value;
+    mark(); draw();
+  });
+  /* owner: set a photo's (or note's) type */
+  list.addEventListener('change', function (e) {
+    var el = e.target; if (!el.classList || !el.classList.contains('cat')) return;
+    var it = D.items[+el.dataset.i]; if (!it) return;
+    var v = el.value.trim().replace(/\s+/g, ' ');
+    var hit = types().filter(function (t) { return t.k === v.toLowerCase(); })[0];
+    if (hit) v = hit.label;
+    el.value = v;
+    if ((it.c || '') !== v) { if (v) it.c = v; else delete it.c; mark(); TY = types(); renderControls(); }
+  });
 
   /* ---------- viewer ---------- */
   function renderLb() {
@@ -593,7 +722,7 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
     if (dirty) say('Unsaved changes');
   }
   function setEdit(v) {
-    edit = v; document.body.classList.toggle('editing', v); B.style.display = v ? 'flex' : 'none';
+    edit = v; if (v) { view = 'time'; typeSel = ''; } document.body.classList.toggle('editing', v); B.style.display = v ? 'flex' : 'none';
     bar(); draw();
   }
   function today() { var n = new Date(); return n.toLocaleString('en-AU', { month: 'long' }) + ' ' + n.getFullYear(); }
