@@ -290,6 +290,21 @@ body.editing .tnote{margin-top:.9rem}
   .tnote{margin-inline:0}
   .tog{margin-left:0;padding-left:0}
 }
+
+/* viewer: photo on the left, details in a panel on the right (wide screens) */
+.lb .stage>div{width:min(92vw,calc(70vh*var(--r,1.5)))}
+@media(min-width:861px){
+  .lb{--pw:clamp(270px,25vw,380px);display:flex;flex-direction:row;align-items:center;justify-content:center;gap:0;padding:4vh calc(var(--pw) + 7vw) 4vh 6vw}
+  .lb .stage{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-width:0}
+  .lb .stage img{max-width:100%;max-height:92vh}
+  .lb .stage>div{width:min(100%,calc(88vh*var(--r,1.5)));max-height:92vh}
+  .lb .cp{position:absolute;right:4vw;top:50%;translate:0 -50%;width:var(--pw);max-width:none;max-height:84vh;text-align:left;padding:0 4px 0 0}
+  .lb .cp .d{font-size:clamp(30px,3vw,46px);line-height:1.02}
+  .lb .cp .t{margin-top:14px;font-size:17px}
+  .lb .cp .m{margin-top:3px}
+  .lb .cp p{margin-top:20px;padding-top:18px;border-top:1px solid var(--line);line-height:1.8}
+  .lb .nx{right:calc(var(--pw) + 4vw + 1.5vw)}
+}
 @media(prefers-reduced-motion:reduce){.mosaic{opacity:1!important;translate:none!important}.pic img,.tile img{filter:none!important}}
 </style>
 </head>
@@ -715,7 +730,7 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
     var o = order[cur]; if (!o) return; var it = o.it, r = ratio(it);
     $('lbs').innerHTML = it.img
       ? '<img src="' + esc(url(it.th || it.img)) + '" alt="' + esc(it.alt || it.t || 'Photo') + '">'
-      : '<div style="width:min(92vw,calc(70vh*' + r.toFixed(4) + '));aspect-ratio:' + r.toFixed(4) + ';background:' + esc(bg(it)) + '"></div>';
+      : '<div style="--r:' + r.toFixed(4) + ';aspect-ratio:' + r.toFixed(4) + ';background:' + esc(bg(it)) + '"></div>';
     $('lbc').innerHTML = (it.date ? '<div class="d serif">' + esc(it.date) + '</div>' : '') + (it.t ? '<div class="t">' + esc(it.t) + '</div>' : '')
       + ['loc', 'cam', 'set'].map(function (f) { return it[f] ? '<div class="m">' + esc(it[f]) + '</div>' : ''; }).join('')
       + (it.story ? '<p>' + esc(it.story).replace(/\n/g, '<br>') + '</p>' : '');
