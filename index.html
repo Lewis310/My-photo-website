@@ -326,8 +326,18 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
     var t = Date.parse(s); return isNaN(t) ? NaN : t;
   }
   function sorted() {
-    return D.items.map(function (it, i) { var w = when(it.date); return { it: it, i: i, w: isNaN(w) ? Infinity : w }; })
+    var rows = D.items.map(function (it, i) { var w = when(it.date); return { it: it, i: i, w: isNaN(w) ? Infinity : w, lk: i }; })
       .sort(function (a, b) { return (a.w - b.w) || (a.i - b.i); });
+    /* same location + same month: pull those photos next to each other (lk = where that location first appears in that month) */
+    var first = Object.create(null);
+    rows.forEach(function (r) {
+      var loc = r.it.k === 'text' ? '' : sameLoc(r.it.loc);
+      if (!loc || !isFinite(r.w)) return;
+      var key = r.w + '|' + loc;
+      if (first[key] === undefined) first[key] = r.i;
+      r.lk = first[key];
+    });
+    return rows.sort(function (a, b) { return (a.w - b.w) || (a.lk - b.lk) || (a.i - b.i); });
   }
 
   /* ---------- types (portrait, street, ...): each photo has an optional "c" ---------- */
@@ -362,7 +372,7 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
       var it = r.it, g = gkey(it);
       if (it.k === 'text') return (it.v === 'type' || it.v === 'both') && pos[g] !== undefined && (!typeSel || g === typeSel);
       return !typeSel || g === typeSel;
-    }).sort(function (a, b) { return (grp(a) - grp(b)) || ((a.it.k === 'text' ? 0 : 1) - (b.it.k === 'text' ? 0 : 1)) || (a.w - b.w) || (a.i - b.i); });
+    }).sort(function (a, b) { return (grp(a) - grp(b)) || ((a.it.k === 'text' ? 0 : 1) - (b.it.k === 'text' ? 0 : 1)) || (a.w - b.w) || (a.lk - b.lk) || (a.i - b.i); });
   }
 
   /* ---------- timeline ---------- */
@@ -371,17 +381,17 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
     var v = it[f] || ''; if (!v && !edit) return '';
     return '<div class="' + cls + '"' + (edit ? ' contenteditable="true" spellcheck="false" data-f="' + f + '" data-i="' + i + '" data-ph="' + ph + '"' : '') + '>' + esc(v) + '</div>';
   }
-  function sameLoc(s) { return String(s || '').trim().toLowerCase(); }
+  function sameLoc(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
   function draw() {
     TY = types();
     if (!TY.some(function (t) { return t.k !== NONE; })) { view = 'time'; typeSel = ''; }
     if (typeSel && !TY.some(function (t) { return t.k === typeSel; })) typeSel = '';
     var rows = rowsFor(), html = '', lastYear = null, lastType = null, sideN = 0, closeAt = -1, runEnd = {};
     order = rows;
-    /* runs of two or more photos in a row that share a location become a trip */
+    /* runs of two or more photos in a row that share a location AND a month become a group */
     for (var a = 0; a < rows.length;) {
-      var lc = rows[a].it.k === 'text' ? '' : sameLoc(rows[a].it.loc), b = a;
-      if (lc) while (b + 1 < rows.length && rows[b + 1].it.k !== 'text' && sameLoc(rows[b + 1].it.loc) === lc && (view !== 'type' || tkey(rows[b + 1].it) === tkey(rows[a].it))) b++;
+      var lc = (rows[a].it.k === 'text' || !isFinite(rows[a].w)) ? '' : sameLoc(rows[a].it.loc), b = a;
+      if (lc) while (b + 1 < rows.length && rows[b + 1].it.k !== 'text' && rows[b + 1].w === rows[a].w && sameLoc(rows[b + 1].it.loc) === lc && (view !== 'type' || tkey(rows[b + 1].it) === tkey(rows[a].it))) b++;
       if (b > a) runEnd[a] = b;
       a = b + 1;
     }
@@ -390,8 +400,8 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
       if (view === 'type') { var tk = gkey(it); if (tk !== lastType) { if (tk !== '^') html += '<li class="yr"><span class="serif">' + esc(typeName(tk)) + '</span></li>'; lastType = tk; } }
       else if (yr !== null && yr !== lastYear) { html += '<li class="yr" aria-hidden="true"><span class="serif">' + yr + '</span></li>'; lastYear = yr; }
       if (runEnd[k] !== undefined) {
-        var l = rows[runEnd[k]].it, dt = (it.date && l.date && it.date !== l.date) ? it.date + ' to ' + l.date : (it.date || '');
-        html += '<li class="trip"><div class="tlabel"><span class="serif">' + esc(it.loc) + '</span>' + (dt ? '<small>' + esc(dt) + '</small>' : '') + '</div><ol class="tlist">';
+        var gd = new Date(r.w), dt = MON[gd.getMonth()].replace(/^./, function (c) { return c.toUpperCase(); }) + ' ' + gd.getFullYear(), cnt = runEnd[k] - k + 1;
+        html += '<li class="trip"><div class="tlabel"><span class="serif">' + esc(String(it.loc).trim()) + '</span><small>' + esc(dt) + ' · ' + cnt + ' photos</small></div><ol class="tlist">';
         closeAt = runEnd[k];
       }
       var wide = !!it.wide, side = wide ? 'wide' : (sideN++ % 2 ? 'r' : 'l');
