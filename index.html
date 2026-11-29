@@ -8,6 +8,7 @@
 <meta property="og:title" content="Kennie — Photography"><meta property="og:description" content="Photography by Kennie, as a timeline."><meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📷%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Inter:wght@300;400;500&display=swap">
+<noscript><style>.intro{display:none}body:not(.ready){overflow:auto}body:not(.ready) .top h1 span,body:not(.ready) .top p,body:not(.ready) .cue{animation-play-state:running}</style></noscript>
 <style>
 @property --tint{syntax:"<color>";inherits:true;initial-value:rgb(0,0,0)}
 :root{--bg:#0b0b0a;--fg:#ece8df;--mute:#8a867d;--line:#2d2b26;--ac:#e8b86a;--gap:56px;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -241,6 +242,19 @@ body.editing .note [contenteditable]:empty::before,body.editing .cap [contentedi
 .mdl .err{color:#d0594a;font-size:13px;margin-top:10px;min-height:1.2em}
 .mdl .row{margin-top:14px;display:flex;gap:10px}
 
+/* entrance: counter + hairline, then the curtain lifts */
+body:not(.ready){overflow:hidden}
+body:not(.ready) .top h1 span,body:not(.ready) .top p,body:not(.ready) .cue{animation-play-state:paused}
+.intro{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;clip-path:inset(0 0 0 0);transition:clip-path 1.05s cubic-bezier(.76,0,.2,1);animation:introSafety .01s 8s forwards}
+.intro.out{clip-path:inset(0 0 100% 0);pointer-events:none}
+.intro .n{font:italic 300 clamp(48px,8vw,96px)/1 "Cormorant Garamond",Georgia,serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;animation:fade .9s ease both}
+.intro .n small{font-size:.3em;margin-left:.15em;color:var(--mute);vertical-align:top;position:relative;top:.35em}
+.intro .ln{position:relative;width:min(220px,52vw);height:1px;background:var(--line);overflow:hidden;animation:fade .9s ease .15s both}
+.intro .ln i{position:absolute;inset:0;background:var(--ac);transform-origin:left center;transform:scaleX(0);transition:transform .35s linear;box-shadow:0 0 12px 1px rgba(232,184,106,.6)}
+.intro .cap2{font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:var(--mute);animation:fade 1s ease .3s both}
+.intro.out .n,.intro.out .ln,.intro.out .cap2{opacity:0;transition:opacity .35s ease}
+@keyframes introSafety{to{visibility:hidden}}
+
 /* group text, collapsed groups, location input */
 .tnote{margin-top:.7rem;max-width:52ch;margin-inline:auto;white-space:pre-wrap;color:#cfcac0;font-size:14px;line-height:1.75}
 .tog{display:block;margin:6px auto 0;background:none;border:0;color:var(--mute);font:inherit;font-size:12px;cursor:pointer;padding:4px 8px;text-decoration:underline;text-underline-offset:3px}
@@ -280,6 +294,8 @@ body.editing .tnote{margin-top:.9rem}
 </style>
 </head>
 <body>
+
+<div class="intro" id="intro" role="status" aria-label="Loading"><div class="n" aria-hidden="true"><span id="in_n">0</span><small>%</small></div><div class="ln" aria-hidden="true"><i id="in_bar"></i></div><div class="cap2" aria-hidden="true">Photography</div></div>
 
 <header class="top">
   <h1 class="serif" aria-label="Kennie"><span style="--n:0" aria-hidden="true">K</span><span style="--n:1" aria-hidden="true">e</span><span style="--n:2" aria-hidden="true">n</span><span style="--n:3" aria-hidden="true">n</span><span style="--n:4" aria-hidden="true">i</span><span style="--n:5" aria-hidden="true">e</span></h1>
@@ -815,9 +831,34 @@ window.SUPABASE_KEY = 'sb_publishable_RCFVxAFOw2mOZr6dxF9e1A_0ZZxKnNx';
     return o;
   }
 
+
+  /* ---------- entrance: real progress (data + first photos), minimum show time, then the curtain lifts ---------- */
+  var introEl = $('intro'), introT0 = Date.now(), introP = 0, introGo = false, introTimer;
+  function introSet(p) { introP = Math.max(introP, Math.min(1, p)); var n = $('in_n'), b = $('in_bar'); if (n) n.textContent = Math.round(introP * 100); if (b) b.style.transform = 'scaleX(' + introP + ')'; }
+  if (introEl) introTimer = setInterval(function () { introSet(introP + (0.9 - introP) * 0.07); }, 90);
+  function introFinish() {
+    if (introGo || !introEl) return; introGo = true; clearInterval(introTimer);
+    var wait = Math.max(0, (reduce ? 350 : 1400) - (Date.now() - introT0));
+    setTimeout(function () {
+      introSet(1);
+      setTimeout(function () {
+        introEl.classList.add('out');
+        setTimeout(function () { document.body.classList.add('ready'); }, reduce ? 0 : 300);
+        setTimeout(function () { if (introEl.parentNode) introEl.parentNode.removeChild(introEl); }, reduce ? 0 : 1300);
+      }, reduce ? 0 : 380);
+    }, wait);
+  }
+  function introSignal() {  /* called once the first draw is done: wait for the first few photos so the page opens with something to look at */
+    if (introGo || !introEl) return;
+    var urls = order.filter(function (r) { return r.it.img; }).slice(0, 3).map(function (r) { return url(r.it.th || r.it.img); }), left = urls.length;
+    if (!left) { introFinish(); return; }
+    urls.forEach(function (u) { var im = new Image(); im.onload = im.onerror = function () { introSet(.9 + .1 * (1 - --left / urls.length) * .9); if (left <= 0) introFinish(); }; im.src = u; });
+  }
+  setTimeout(introFinish, 5000);  /* never keep anyone waiting longer than this */
+
   /* ---------- Supabase: load, save, upload ---------- */
   var sb = (window.supabase && /^https:\/\//.test(window.SUPABASE_URL || '')) ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY) : null;
-  function init(d) { D = d; D.items = D.items || []; D.groups = D.groups || {}; draw(); }
+  function init(d) { D = d; D.items = D.items || []; D.groups = D.groups || {}; draw(); introSignal(); }
   async function loadRemote() {
     if (!sb) { init(FALLBACK); return; }
     try {
